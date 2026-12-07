@@ -1,0 +1,49 @@
+{
+  "_comment": "Parametres metier et techniques du pipeline VIGIE. Modifiables sans toucher au code.",
+
+  "quality": {
+    "max_reject_ratio": 0.05,
+    "allowed_environments": ["prod", "preprod", "dev"],
+    "allowed_severities": ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"],
+    "allowed_event_types": ["http_request", "job_step", "dependency_call", "business_event"],
+    "max_response_time_ms": 120000,
+    "outlier_sla_factor": 10,
+    "replay_policy": "flag"
+  },
+
+  "kpi": {
+    "sla_scope_environments": ["prod"],
+    "health": {
+      "degraded_error_rate": 0.20,
+      "degraded_breach_rate": 0.55,
+      "critical_error_rate": 0.30
+    }
+  },
+
+  "incidents": {
+    "gap_minutes": 5,
+    "min_errors": 5,
+    "classification": {
+      "customer_sessions_threshold": 2,
+      "duration_minutes_threshold": 15,
+      "regions_threshold": 3,
+      "cost_eur_threshold": 15,
+      "data_dependencies": ["postgres", "hdfs"]
+    }
+  },
+
+  "changes": {
+    "window_hours": 24,
+    "z_threshold": 3.0
+  },
+
+  "serving": {
+    "request_salt_buckets": 16,
+    "request_min_status": 500
+  },
+
+  "writer": {
+    "max_records_per_file": 500000,
+    "compression": "snappy"
+  }
+}

@@ -1,0 +1,8 @@
+build/
+__pycache__/
+*.pyc
+datalake/
+datalake_sandbox/
+metastore_db/
+derby.log
+spark-warehouse/
