@@ -4,7 +4,7 @@
 
 ```bash
 docker exec -it --user hadoop tp-hadoop bash
-cd ~/vigie-dora
+cd ~/projet-dora
 ./scripts/run_all.sh ~/datalake            # la veille ou 15 min avant
 ./scripts/demo_sandbox.sh ~/datalake       # bac a sable pret pour la partie qualite
 ```
@@ -20,12 +20,12 @@ beeline -u 'jdbc:hive2://localhost:10000/default;auth=noSasl' -n hadoop
 
 ---
 
-### 0:00 – 1:00 · Le problème et l'architecture (orateur 1)
+### 0:00 – 1:00 · Le problème et l'architecture (Leila)
 
 Montrer le schéma de `docs/01_architecture.md`. Message : 4 zones, raw jamais modifié, chaque
 composant à sa place (Spark transforme, Hive analyse, HBase répond à une clé).
 
-### 1:00 – 2:30 · Data lake et raw protégé (orateur 1)
+### 1:00 – 2:30 · Data lake et raw protégé (Leila)
 
 ```bash
 hdfs dfs -ls /user/hadoop/datalake
@@ -37,7 +37,7 @@ hdfs dfs -ls /user/hadoop/datalake/raw/.snapshot
 Message : le manifeste donne le md5 de chaque fichier déposé. `05_verify.sh` recalcule ces md5
 après traitement et trouve 90/90 identiques.
 
-### 2:30 – 4:30 · Spark : rejeu ciblé et résumé d'exécution (orateur 2)
+### 2:30 – 4:30 · Spark : rejeu ciblé et résumé d'exécution (Leila)
 
 Relancer **une seule journée** en direct (environ 1 min) :
 
@@ -57,7 +57,7 @@ hdfs dfs -ls /user/hadoop/datalake/audit/run_reports | tail -2
 
 Message : écrasement dynamique de la partition, un fichier par jour, trace JSON de chaque exécution.
 
-### 4:30 – 6:00 · Qualité : bac à sable (orateur 2)
+### 4:30 – 6:00 · Qualité : bac à sable (Leila)
 
 ```sql
 USE dora_vigie_hadoop_sandbox;
@@ -79,19 +79,20 @@ SELECT * FROM v_quality_by_day WHERE event_date BETWEEN '2026-01-09' AND '2026-0
 Message : **59 journées sur 90 sont des rejeux**, une découverte qui a changé notre façon de compter
 les incidents.
 
-### 6:00 – 8:00 · Hive : partitions et analyses (orateur 3)
+### 6:00 – 8:00 · Hive : partitions et analyses (Hadi)
 
 ```sql
 EXPLAIN DEPENDENCY SELECT COUNT(*) FROM events WHERE event_date = '2026-01-15';
 EXPLAIN DEPENDENCY SELECT COUNT(*) FROM events WHERE to_date(event_ts) = '2026-01-15';
 SELECT * FROM v_team_dashboard ORDER BY availability_pct;
 SELECT dora_class, COUNT(*), SUM(CASE WHEN day_replay_of IS NULL THEN 1 ELSE 0 END) FROM incidents GROUP BY dora_class;
+SELECT * FROM v_app_latest_health;   -- a comparer avec le scan HBase de la partie suivante
 ```
 
 Message : 1 partition lue au lieu de 90. Disponibilité de 92 % pour une cible de 99 % : les contrats
 sont mal calibrés. 40 incidents détectés, dont 13 uniques.
 
-### 8:00 – 9:30 · HBase : accès rapides (orateur 3)
+### 8:00 – 9:30 · HBase : accès rapides (Hadi)
 
 Dans `hbase shell`, coller les fonctions d'aide de `hbase/02_demo_queries.rb`, puis :
 
@@ -107,7 +108,7 @@ get 'vigie:request_idx', vigie_request_key('req-20260228-00002061')
 Message : RowKey inversée (la ligne la plus récente sort en premier), clé salée contre le hotspot,
 lien `hdfs_partition` vers le Parquet. HBase contient 10,9 lignes pour 100 événements.
 
-### 9:30 – 10:00 · Conclusion (orateur 1)
+### 9:30 – 10:00 · Conclusion (Leila et Hadi)
 
 ```bash
 hdfs dfs -cat /user/hadoop/datalake/audit/hive_checks/check_date=*/checks_*.csv | tail -12
