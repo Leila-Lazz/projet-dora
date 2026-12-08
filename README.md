@@ -2,7 +2,7 @@
 
 Projet 08 · Big Data (Hadoop, Spark, Hive, HBase) · EFREI BDML4 · 2026-2027
 
-Groupe : _à compléter (3 étudiants)_
+Groupe : Leila Lazzem · Hadi Hannawi
 
 VIGIE est la chaîne de traitement de la plateforme de surveillance opérationnelle du fil rouge DORA.
 Elle prend les logs applicatifs déposés dans HDFS, les contrôle et les enrichit avec Spark, puis
@@ -37,7 +37,7 @@ fourni dans `tp/08-dora-industrialisation` du dépôt du cours.
 ## Arborescence
 
 ```text
-vigie-dora/
+projet-dora/
 ├── conf/
 │   ├── vigie.json            seuils metier et techniques (aucune valeur en dur dans le code)
 │   ├── docker.env            chemins et ressources pour le conteneur du cours
@@ -66,13 +66,14 @@ vigie-dora/
 ```bash
 # sur la machine hote
 docker compose up -d                       # dans tp/01-big-data-hadoop
-docker cp vigie-dora tp-hadoop:/home/hadoop/
+git clone https://github.com/Leila-Lazz/projet-dora.git
+docker cp projet-dora tp-hadoop:/home/hadoop/
 docker cp datalake   tp-hadoop:/home/hadoop/     # tp/08-dora-industrialisation/datalake du depot du cours
-docker exec tp-hadoop chown -R hadoop:hadoop /home/hadoop/vigie-dora /home/hadoop/datalake
+docker exec tp-hadoop chown -R hadoop:hadoop /home/hadoop/projet-dora /home/hadoop/datalake
 docker exec -it --user hadoop tp-hadoop bash
 
 # dans le conteneur
-cd ~/vigie-dora
+cd ~/projet-dora
 ./scripts/run_all.sh ~/datalake            # ingestion -> Spark -> Hive -> HBase -> controles
 ./scripts/03_hive.sh analyses              # requetes d'analyse
 VIGIE_NS=vigie hbase shell -n hbase/02_demo_queries.rb
@@ -86,6 +87,8 @@ Chaque étape peut aussi être lancée seule :
 ./scripts/02_run_spark.sh                  # tout le data lake
 ./scripts/02_run_spark.sh --from 2026-01-15 --to 2026-01-15 --steps refine,kpi
 ./scripts/03_hive.sh                       # tables externes + MSCK REPAIR + vues
+./scripts/03_hive.sh all                   # idem + toutes les requetes d'analyse
+./scripts/03_hive.sh analyses q05          # une seule requete (prefixe du fichier)
 ./scripts/04_hbase.sh                      # tables + chargement des exports Spark
 ./scripts/05_verify.sh                     # md5 raw, partitions Hive/HDFS, fichiers, HBase
 ./scripts/demo_sandbox.sh ~/datalake       # rejets / quarantaine sur un bac a sable separe
@@ -94,11 +97,17 @@ Chaque étape peut aussi être lancée seule :
 Si YARN manque de mémoire (le conteneur n'a que 2 Go pour YARN) :
 `VIGIE_SPARK_MASTER=local[2] ./scripts/02_run_spark.sh`.
 
+Les horodatages sont écrits en UTC. Si `date` dans le conteneur n'affiche pas UTC, Hive peut
+décaler les heures d'une heure à l'affichage : lancer beeline avec `TZ=UTC`.
+
+Pour viser un autre data lake (bac à sable) côté Hive :
+`./scripts/03_hive.sh --base /user/$USER/datalake_sandbox --db dora_vigie_${USER}_sandbox`.
+
 ### Cluster du cours
 
 ```bash
 ssh -i ~/.ssh/m2-hadoop-student <identifiant>@<gateway_public_ip>
-cd vigie-dora
+cd projet-dora
 export VIGIE_ENV=cluster                   # charge conf/cluster.env (4 executeurs, 48 partitions)
 ./scripts/run_all.sh <chemin du datalake cluster>
 ```
