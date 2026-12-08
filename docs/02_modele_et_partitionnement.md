@@ -110,11 +110,30 @@ L'inventaire des fichiers produits (nombre, taille par partition) est écrit à 
 ## 2.5 Hive : tables et partitions
 
 - Toutes les tables sont `EXTERNAL` : supprimer une table ne supprime aucun fichier.
-- Le raw est exposé en CSV typé (`skip.header.line.count`, chaîne vide = NULL), avec une vue
-  `v_raw_logs` qui convertit `event_ts` en `TIMESTAMP`.
+- Le raw est exposé en CSV typé (chaîne vide = NULL), avec une vue `v_raw_logs` qui convertit
+  `event_ts` en `TIMESTAMP` et écarte la ligne d'en-tête.
+- Les colonnes de partition `event_date` sont déclarées en `DATE`, les autres (`event_month`,
+  `run_date`, `year/month/day`) en `STRING` pour garder le zéro initial des dossiers (`month=01`).
 - Les partitions sont synchronisées par `MSCK REPAIR TABLE ... SYNC PARTITIONS` (ajout et
   suppression), qu'on peut relancer autant de fois qu'on veut.
 - `05_verify.sh` compare `SHOW PARTITIONS` à la liste des dossiers HDFS pour 5 tables.
+
+### Deux contraintes du Hive de l'image Docker, découvertes en l'exécutant
+
+| Constat | Conséquence dans nos scripts |
+|---|---|
+| `skip.header.line.count` n'est pas respecté par `CombineHiveInputFormat`, le format d'entrée par défaut des jobs MapReduce : un `COUNT(*)` sur le raw compte une ligne de trop par fichier | `v_raw_logs` et la requête q01 filtrent `event_id <> 'event_id'` |
+| HiveServer2 n'a que 512 Mo : la conversion automatique d'une jointure en map-join lance une tâche locale qui échoue (`MapredLocalTask`, code 1) | les vues de démonstration sont écrites sans jointure (`UNION ALL` puis `GROUP BY`, un seul job MapReduce) |
+
+### Vues
+
+| Vue | Usage |
+|---|---|
+| `v_raw_logs` | logs bruts typés, sans en-tête |
+| `v_incidents_unique` | incidents hors journées rejouées (13) |
+| `v_quality_by_day` | quality gate, violations et origine de chaque journée (originale ou rejeu) |
+| `v_team_dashboard` | synthèse par équipe : disponibilité, dégradations, coût, incidents, livraison |
+| `v_app_latest_health` | dernière heure connue par application : même question que l'accès HBase A2, mais Hive lit toute la table
 
 Démonstration du pruning (`q05_partition_pruning.sql`) : `EXPLAIN DEPENDENCY` sur
 `WHERE event_date = '2026-01-15'` ne liste **qu'une partition**. Le même filtre exprimé sur une
