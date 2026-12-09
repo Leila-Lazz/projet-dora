@@ -16,12 +16,28 @@ log "Creation des zones dans ${BASE}"
 hdfs dfs -mkdir -p "$BASE"/{raw/application_logs,reference,processed,audit/ingestion,audit/rejects,audit/hive_checks}
 
 log "Referentiels (remplaces : ce sont des donnees de reference courantes)"
-for dir in "$SRC"/reference/*/; do
-  name="$(basename "$dir")"
+# Deux organisations acceptees : reference/<nom>/<fichier>.csv (dossier par referentiel)
+# ou reference/<nom>.csv (fichiers a plat). Spark lit toujours reference/<nom>/ dans HDFS.
+[ -d "$SRC/reference" ] || { echo "$SRC/reference introuvable" >&2; exit 1; }
+refs=0
+for item in "$SRC"/reference/*; do
+  [ -e "$item" ] || continue
+  if [ -d "$item" ]; then
+    name="$(basename "$item")"
+    files=("$item"/*.csv)
+  elif [ "${item##*.}" = "csv" ]; then
+    name="$(basename "$item" .csv)"
+    files=("$item")
+  else
+    continue
+  fi
+  [ -e "${files[0]}" ] || { echo "  reference/$name : aucun fichier CSV, ignore" >&2; continue; }
   hdfs dfs -mkdir -p "$BASE/reference/$name"
-  hdfs dfs -put -f "$dir"*.csv "$BASE/reference/$name/"
+  hdfs dfs -put -f "${files[@]}" "$BASE/reference/$name/"
   echo "  reference/$name"
+  refs=$((refs + 1))
 done
+[ "$refs" -gt 0 ] || { echo "aucun referentiel trouve dans $SRC/reference" >&2; exit 1; }
 
 log "Logs bruts (ajout seul)"
 hdfs dfs -chmod -R u+w "$BASE/raw" 2>/dev/null || true   # reouverture le temps du depot
