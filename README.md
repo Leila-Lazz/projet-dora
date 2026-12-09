@@ -139,7 +139,7 @@ DATALAKE_SRC=../datalake python3 -m unittest discover -s tests -v
 | audit | `audit/run_reports/<run_id>.json` | JSON | résumé lisible d'une exécution |
 | audit | `audit/hive_checks/check_date=` | CSV | contrôles de `05_verify.sh` |
 
-## Résultats en bref (jeu Docker, 90 jours)
+## Résultats en bref (jeu Docker, 90 jours, validés dans le conteneur sur YARN)
 
 - 900 000 événements lus, 0 rejet, 447 123 lignes avec au moins un flag (49,7 %), 0 journée en quarantaine.
 - 294 Mo de CSV deviennent 82 Mo de Parquet, soit **90 fichiers pour 90 partitions** (0,9 Mo par fichier).
@@ -158,6 +158,7 @@ Les détails et notre interprétation se trouvent dans [docs/05_analyse_resultat
 4. [Modèle HBase](docs/04_hbase.md)
 5. [Indicateurs observés et interprétation](docs/05_analyse_resultats.md)
 6. [Déroulé de la démonstration (10 min)](docs/06_demo_10min.md)
+7. [Exécution sous Docker : problèmes rencontrés et résultats](docs/07_execution_docker.md)
 
 ## Versions cibles
 
