@@ -36,8 +36,13 @@ run_sql() {   # run_sql <fichier.sql>
   # Le beeline de Spark (premier dans le PATH de l'image) affiche une ligne de progression
   # "null" par instruction, collee en debut de ligne par des retours chariot : on la retire,
   # ainsi que les traces de journalisation. Les messages d'erreur sont conserves.
+  # Ce beeline ne connait pas non plus le format table2 de common.sh (repli sur table).
+  # Sous chaque EXPLAIN DEPENDENCY, on resume le nombre de partitions que Hive va lire.
   printf '%s\n' "$out" | tr '\r' '\n' | sed -E 's/^null +//; s/^null(Error)/\1/; /^null$/d' \
-    | grep -v -E '^$|^SLF4J|^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:,.]+ (WARN|INFO)' || true
+    | grep -v -E '^$|^SLF4J|^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:,.]+ (WARN|INFO)|Unknown output format' \
+    | awk '{ print }
+           /"input_partitions"/ { n = gsub(/"partitionName"/, "&"); printf "  => %d partition(s) lue(s)\n", n }' \
+    || true
   if [ "$rc" -ne 0 ]; then
     echo "ECHEC Hive sur ${file#"${VIGIE_HOME}"/} (code ${rc})" >&2
     exit 1
