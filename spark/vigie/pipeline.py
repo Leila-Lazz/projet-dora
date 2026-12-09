@@ -55,8 +55,12 @@ class Pipeline:
 
             logs = readers.read_logs(self.spark, self.base, accepted)
             enriched = enrich.enrich(logs, self.refs)
+            # MEMORY_AND_DISK par defaut ; DISK_ONLY dans Docker (conf/docker.env), ou la
+            # memoire totale du conteneur est trop faible pour garder le lot en cache
+            level = self.spark.conf.get("spark.vigie.persistLevel", "MEMORY_AND_DISK")
             classified = quality.evaluate(enriched, self.cfg) \
-                .persist(StorageLevel.MEMORY_AND_DISK)
+                .persist(getattr(StorageLevel, level))
+            st.metrics["persist_level"] = level
 
             replays = self._replays(classified)
             replay_dates = sorted(d for d, orig in replays.items() if orig)
