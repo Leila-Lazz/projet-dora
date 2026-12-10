@@ -150,6 +150,23 @@ DATALAKE_SRC=../datalake python3 -m unittest discover -s tests -v
 
 Les détails et notre interprétation se trouvent dans [docs/05_analyse_resultats.md](docs/05_analyse_resultats.md).
 
+## Présentation et rendu
+
+- Présentation (14 slides) : [`presentation/VIGIE_presentation.pdf`](presentation/VIGIE_presentation.pdf)
+- Déroulé de la démonstration live de 10 minutes : [`docs/06_demo_10min.md`](docs/06_demo_10min.md)
+- Enregistrement Teams de la présentation : joint au rendu Teams
+
+| Livrable demandé | Où le trouver |
+|---|---|
+| Code : application Spark | `spark/vigie_job.py`, `spark/vigie/` |
+| Code : scripts Hive | `hive/00_database.sql` à `hive/06_views.sql`, `scripts/03_hive.sh` |
+| Code : scripts HBase | `hbase/`, `scripts/04_hbase.sh` |
+| Documentation : architecture, partitionnement, schémas, limites | `docs/01` à `docs/04` |
+| Résultats : chemins HDFS, tables Hive, requêtes, exemples HBase | ce README (Chemins produits), `hive/analyses/`, `hbase/02_demo_queries.rb` |
+| Qualité : règles, rejets, résumé d'exécution | `docs/03_qualite_et_audit.md`, `audit/` dans HDFS, `scripts/demo_sandbox.sh` |
+| Analyse : indicateurs et interprétation | `docs/05_analyse_resultats.md`, `docs/07_execution_docker.md` |
+| Présentation | `presentation/VIGIE_presentation.pdf` |
+
 ## Documentation
 
 1. [Architecture](docs/01_architecture.md)
