@@ -45,7 +45,8 @@ projet-dora/
 ├── hbase/       création des tables, chargement, requêtes de démonstration
 ├── scripts/     les scripts à lancer dans l'ordre (00 à 05), run_all, demo_sandbox, reset
 ├── tests/       générateur du bac à sable et tests automatiques
-└── docs/        la documentation détaillée (architecture, choix, qualité, HBase, résultats, démo)
+├── docs/        la documentation détaillée (architecture, choix, qualité, HBase, résultats, démo)
+└── demo/        l'enregistrement de la démonstration (VIGIE_demo.mp4)
 ```
 
 Répartition : Leila a fait la partie Spark, l'ingestion, la configuration et la documentation ;
@@ -165,6 +166,13 @@ qu'en développement. Les principaux résultats (détaillés dans `docs/05_analy
 
 Les données sont synthétiques, donc beaucoup de chiffres sont très réguliers : on a essayé de ne
 pas surinterpréter les petites différences entre applications.
+
+## Démo enregistrée
+
+[`demo/VIGIE_demo.mp4`](demo/VIGIE_demo.mp4) (7 min 40) : la démonstration complète, enregistrée dans
+le conteneur Docker. On y voit les zones HDFS, le job Spark dans YARN, le bac à sable qualité
+(une journée publiée, une en quarantaine, un fichier refusé), les requêtes Hive, les accès HBase,
+puis les contrôles de `05_verify.sh`, tous OK.
 
 ## Documentation
 
