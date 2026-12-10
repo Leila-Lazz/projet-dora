@@ -5,9 +5,17 @@
 ```bash
 docker exec -it --user hadoop tp-hadoop bash
 cd ~/projet-dora
-./scripts/run_all.sh ~/datalake            # la veille ou 15 min avant
-./scripts/demo_sandbox.sh ~/datalake       # bac a sable pret pour la partie qualite
+./scripts/run_all.sh ~/datalake08          # la veille ou 15 min avant
+./scripts/demo_sandbox.sh ~/datalake08     # bac a sable pret pour la partie qualite
 ```
+
+`~/datalake08` est le dossier `tp/08-dora-industrialisation/datalake` du dépôt du cours, copié
+dans le conteneur (`docs/07_execution_docker.md`). Si les données sont déjà dans HDFS et Spark
+déjà passé, il suffit de lancer `03_hive.sh`, `04_hbase.sh` puis `05_verify.sh`.
+
+Avant de commencer : `./scripts/00_check_env.sh` doit afficher `ok` pour HiveServer2 (il met
+plusieurs minutes à démarrer après le conteneur) et Docker Desktop doit avoir au moins 5 à 6 Go
+de mémoire (Settings › Resources).
 
 Garder 4 terminaux ouverts : `bash` (HDFS / Spark), `beeline`, `hbase shell`, et l'UI YARN
 (http://localhost:8088) dans le navigateur.
