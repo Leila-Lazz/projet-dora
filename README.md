@@ -1,184 +1,187 @@
-# VIGIE — Industrialisation du fil rouge DORA
+# Projet DORA – Industrialisation (Projet 08, Big Data)
 
-Projet 08 · Big Data (Hadoop, Spark, Hive, HBase) · EFREI BDML4 · 2026-2027
+EFREI – BDML4 – 2026/2027
+Leila Lazzem et Hadi Hannawi
 
-Groupe : Leila Lazzem · Hadi Hannawi
+## Le projet en quelques mots
 
-VIGIE est la chaîne de traitement de la plateforme de surveillance opérationnelle du fil rouge DORA.
-Elle prend les logs applicatifs déposés dans HDFS, les contrôle et les enrichit avec Spark, puis
-expose les résultats dans Hive. HBase sert les consultations rapides, et chaque exécution laisse
-une trace qu'on peut auditer.
+Le but du projet est de reprendre le fil rouge DORA vu en TP et d'en faire une vraie chaîne Big
+Data : on dépose les logs dans HDFS, on les nettoie et on les enrichit avec Spark, on les expose
+dans Hive pour faire des analyses en SQL, et on met dans HBase ce qui doit être retrouvé très vite.
 
-On a construit le projet autour d'un principe : **ne rien publier qu'on ne sache expliquer**. Chaque
-ligne publiée peut être rattachée à son fichier brut (md5), à l'exécution qui l'a produite (run_id)
-et aux règles qualité qu'elle a passées. Chaque ligne écartée est conservée avec la raison du rejet.
+Les données sont celles fournies dans `tp/08-dora-industrialisation/datalake` du dépôt du cours :
+les logs de 12 applications (une banque fictive) sur 3 mois, du 01/12/2025 au 28/02/2026,
+soit 90 fichiers de 10 000 lignes, plus 6 référentiels (applications, équipes, budgets,
+services, SLA, déploiements). On a appelé notre pipeline **VIGIE**, c'est le nom qu'on retrouve
+dans le code (`spark/vigie/`) et dans les noms de tables.
 
----
+L'idée qu'on a essayé de suivre du début à la fin : pouvoir expliquer chaque chiffre qu'on publie.
+Chaque ligne produite garde l'identifiant de l'exécution qui l'a créée, chaque fichier brut a son
+md5 dans un manifeste, et chaque ligne écartée est conservée avec la raison de son rejet.
 
-## Ce que le projet apporte en plus du sujet
+## Ce qu'on a trouvé en travaillant sur les données
 
-| Point | Ce qu'on a fait |
-|---|---|
-| Détection de rejeu | Une empreinte de contenu par journée nous a permis de découvrir que **59 des 90 journées fournies sont des copies exactes** d'autres journées (seuls `event_id` et les dates changent). Les journées rejouées restent publiées (politique configurable), mais elles sont marquées et ne gonflent pas le nombre d'incidents. |
-| Qualité à deux niveaux | 9 règles **REJECT** (la ligne part dans `audit/rejects`) et 7 règles **FLAG** (la ligne reste publiée avec un code dans `dq_flags`). Le catalogue est décrit comme des données et exposé dans Hive. |
-| Quality gate | Une journée qui dépasse 5 % de rejets est **mise en quarantaine** : elle n'est pas publiée dans `processed`. |
-| Contrat de fichier | Un fichier dont l'en-tête ne correspond pas au contrat est refusé en entier, au lieu de produire des colonnes décalées. |
-| Réconciliation | Pour chaque fichier, le nombre de lignes lues par Spark est comparé au manifeste d'ingestion (md5, taille, lignes). |
-| Incidents « DORA » | Les rafales d'erreurs 5xx (méthode gaps and islands) donnent les incidents. Leur classification MAJEUR / SIGNIFICATIF / MINEUR reprend les critères de l'article 8 du règlement délégué (UE) 2024/1772. |
-| Impact des déploiements | Un test statistique compare les fenêtres avant et après chaque mise en production. On en tire les indicateurs de livraison (fréquence, taux d'échec des changements, MTTR). |
-| Raw protégé | La zone raw est en ajout seul : le script refuse d'écraser une journée, le dossier passe en lecture seule, un snapshot HDFS est pris et l'intégrité est vérifiée par md5 après traitement. |
-| Rejouable | `partitionOverwriteMode=dynamic` permet de relancer une seule date : seule sa partition est réécrite. |
+Les données n'ont aucune ligne vraiment invalide, mais en les regardant de près on a trouvé
+trois choses qu'on ne s'attendait pas à voir :
 
----
+- **59 journées sur 90 sont des copies d'autres journées.** On s'en est rendu compte parce que
+  les mêmes incidents revenaient tous les 10 jours. On a alors calculé une empreinte du contenu de
+  chaque journée (sans les identifiants ni les dates) : il n'y a que 31 journées différentes.
+  Janvier et février recopient décembre. Du coup on détecte 40 incidents, mais seulement 13
+  sont uniques.
+- **47,6 % des logs pointent vers un déploiement qui n'a pas encore eu lieu**.
+  On ne peut donc pas se fier au `deployment_id` des logs : pour mesurer l'effet d'un
+  déploiement, on compare plutôt les 24 h avant et les 24 h après sa date.
+- **La moitié des erreurs 5xx n'ont pas de code d'erreur**, ce qui rend le diagnostic impossible
+  pour ces erreurs.
 
-Le jeu de données n'est pas versionné dans ce dépôt (294 Mo) : on utilise le dossier `datalake/`
-fourni dans `tp/08-dora-industrialisation` du dépôt du cours.
-
-## Arborescence
+## Organisation du dépôt
 
 ```text
 projet-dora/
-├── conf/
-│   ├── vigie.json            seuils metier et techniques (aucune valeur en dur dans le code)
-│   ├── docker.env            chemins et ressources pour le conteneur du cours
-│   ├── cluster.env           chemins et ressources pour le gateway
-│   └── log4j2.properties     console Spark lisible
-├── spark/
-│   ├── vigie_job.py          point d'entree spark-submit
-│   └── vigie/                contracts, readers, quality, enrich, kpi, incidents,
-│                             changes, serving, writers, audit, fs, pipeline
-├── hive/
-│   ├── 00..06_*.sql          base, tables externes raw / reference / processed / audit, vues
-│   └── analyses/q01..q09     requetes demandees (volume, erreurs, SLA, equipes, pruning...)
-├── hbase/
-│   ├── 01_create_tables.rb   namespace et 4 tables
-│   ├── load_tsv.rb           chargeur BufferedMutator generique
-│   └── 02_demo_queries.rb    les acces rapides de la demonstration
-├── scripts/                  00_check_env -> 05_verify, run_all, demo_sandbox, reset
-├── tests/                    generateur de bac a sable + tests unitaires et d'integration
-└── docs/                     architecture, modele, qualite, HBase, analyse, demo
+├── conf/        réglages (seuils dans vigie.json, environnements docker.env et cluster.env)
+├── spark/       l'application Spark : vigie_job.py et le package vigie/
+├── hive/        création de la base, tables externes, partitions, vues, analyses q01 à q09
+├── hbase/       création des tables, chargement, requêtes de démonstration
+├── scripts/     les scripts à lancer dans l'ordre (00 à 05), run_all, demo_sandbox, reset
+├── tests/       générateur du bac à sable et tests automatiques
+└── docs/        la documentation détaillée (architecture, choix, qualité, HBase, résultats, démo)
 ```
+
+Répartition : Leila a fait la partie Spark, l'ingestion, la configuration et la documentation ;
+Hadi a fait la partie Hive et HBase et les scripts 03 à 05.
 
 ## Lancer le projet
 
-### Docker (conteneur `tp-hadoop` du TP 01)
+### Sur Docker (conteneur `tp-hadoop` du TP 01)
+
+Depuis le Mac / PC, on copie le projet et les données dans le conteneur :
 
 ```bash
-# sur la machine hote
-docker compose up -d                       # dans tp/01-big-data-hadoop
 git clone https://github.com/Leila-Lazz/projet-dora.git
 docker cp projet-dora tp-hadoop:/home/hadoop/
-docker cp datalake   tp-hadoop:/home/hadoop/     # tp/08-dora-industrialisation/datalake du depot du cours
-docker exec tp-hadoop chown -R hadoop:hadoop /home/hadoop/projet-dora /home/hadoop/datalake
+docker cp <depot du cours>/tp/08-dora-industrialisation/datalake tp-hadoop:/home/hadoop/datalake08
+docker exec tp-hadoop chown -R hadoop:hadoop /home/hadoop/projet-dora /home/hadoop/datalake08
 docker exec -it --user hadoop tp-hadoop bash
+```
 
-# dans le conteneur
+Puis dans le conteneur :
+
+```bash
 cd ~/projet-dora
-./scripts/run_all.sh ~/datalake            # ingestion -> Spark -> Hive -> HBase -> controles
-./scripts/03_hive.sh analyses              # requetes d'analyse
-VIGIE_NS=vigie hbase shell -n hbase/02_demo_queries.rb
+./scripts/run_all.sh ~/datalake08
 ```
 
-Chaque étape peut aussi être lancée seule :
+`run_all.sh` enchaîne tout. On peut aussi lancer les étapes une par une :
+
+| Script | Ce qu'il fait |
+|---|---|
+| `00_check_env.sh` | vérifie que HDFS, Spark, Hive et HBase répondent |
+| `01_ingest_raw.sh ~/datalake08` | dépose les données dans HDFS (sans jamais écraser raw) et écrit le manifeste md5 |
+| `02_run_spark.sh` | lance le traitement Spark complet |
+| `03_hive.sh` | crée les tables Hive et synchronise les partitions (`03_hive.sh all` lance aussi les analyses) |
+| `04_hbase.sh` | crée les tables HBase et les remplit |
+| `05_verify.sh` | contrôles de fin : raw intact, partitions Hive = dossiers HDFS, lignes HBase = lignes exportées |
+| `demo_sandbox.sh ~/datalake08` | démo des rejets et de la quarantaine sur un data lake de test séparé |
+
+On peut aussi relancer Spark sur un seul jour ou une seule étape, par exemple
+`./scripts/02_run_spark.sh --from 2026-01-15 --to 2026-01-15 --steps refine`.
+
+Quelques pièges qu'on a rencontrés dans Docker (tout est détaillé dans `docs/07_execution_docker.md`) :
+
+- avec moins de 5-6 Go de mémoire pour Docker Desktop, l'exécuteur Spark est tué (code 137).
+  On a réduit la mémoire utilisée, et en dernier recours on peut lancer
+  `VIGIE_SPARK_MASTER=local[2] ./scripts/02_run_spark.sh` ;
+- HiveServer2 met plusieurs minutes à démarrer après le conteneur, donc il faut attendre que
+  `00_check_env.sh` affiche `ok` pour Hive ;
+- si `date` n'affiche pas UTC dans le conteneur, Hive peut décaler les heures d'une heure
+  (lancer beeline avec `TZ=UTC`).
+
+### Sur le cluster
 
 ```bash
-./scripts/00_check_env.sh                  # HDFS, Spark, HiveServer2, HBase repondent ?
-./scripts/01_ingest_raw.sh ~/datalake      # depot dans /user/hadoop/datalake + manifeste
-./scripts/02_run_spark.sh                  # tout le data lake
-./scripts/02_run_spark.sh --from 2026-01-15 --to 2026-01-15 --steps refine,kpi
-./scripts/03_hive.sh                       # tables externes + MSCK REPAIR + vues
-./scripts/03_hive.sh all                   # idem + toutes les requetes d'analyse
-./scripts/03_hive.sh analyses q05          # une seule requete (prefixe du fichier)
-./scripts/04_hbase.sh                      # tables + chargement des exports Spark
-./scripts/05_verify.sh                     # md5 raw, partitions Hive/HDFS, fichiers, HBase
-./scripts/demo_sandbox.sh ~/datalake       # rejets / quarantaine sur un bac a sable separe
+export VIGIE_ENV=cluster
+./scripts/run_all.sh <chemin du datalake sur le cluster>
 ```
 
-Si YARN manque de mémoire (le conteneur n'a que 2 Go pour YARN) :
-`VIGIE_SPARK_MASTER=local[2] ./scripts/02_run_spark.sh`.
+Sur le cluster chacun a sa propre base Hive (`dora_vigie_<identifiant>`) et son propre namespace
+HBase (`vigie_<identifiant>`), puisque le cluster est partagé.
 
-Les horodatages sont écrits en UTC. Si `date` dans le conteneur n'affiche pas UTC, Hive peut
-décaler les heures d'une heure à l'affichage : lancer beeline avec `TZ=UTC`.
-
-Pour viser un autre data lake (bac à sable) côté Hive :
-`./scripts/03_hive.sh --base /user/$USER/datalake_sandbox --db dora_vigie_${USER}_sandbox`.
-
-### Cluster du cours
-
-```bash
-ssh -i ~/.ssh/m2-hadoop-student <identifiant>@<gateway_public_ip>
-cd projet-dora
-export VIGIE_ENV=cluster                   # charge conf/cluster.env (4 executeurs, 48 partitions)
-./scripts/run_all.sh <chemin du datalake cluster>
-```
-
-Sur le cluster, chaque étudiant a sa propre base Hive (`dora_vigie_<identifiant>`) et son propre
-namespace HBase (`vigie_<identifiant>`) : le cluster est partagé.
-
-### Tests locaux (sans Hadoop)
+### Tests sans Hadoop
 
 ```bash
 pip install pyspark==3.5.*
 DATALAKE_SRC=../datalake python3 -m unittest discover -s tests -v
 ```
 
-## Chemins produits
+## Les choix principaux
 
-| Zone | Chemin HDFS (`/user/<id>/datalake/...`) | Format | Partition |
-|---|---|---|---|
-| raw | `raw/application_logs/year=/month=/day=` | CSV (fourni) | year, month, day |
-| reference | `reference/<referentiel>/` | CSV (fourni) | - |
-| processed | `processed/events` | Parquet snappy | event_date |
-| processed | `processed/app_hourly_health`, `app_daily_kpi`, `team_daily_kpi`, `incidents` | Parquet | event_month |
-| processed | `processed/deployment_impact`, `team_delivery_metrics` | Parquet | - |
-| processed | `processed/serving/hbase/<table>` | TSV | - (source du chargement HBase) |
-| audit | `audit/ingestion/ingest_date=` | CSV | manifeste md5 |
-| audit | `audit/rejects`, `audit/dq_results` | Parquet | event_date |
-| audit | `audit/file_checks`, `audit/runs`, `audit/outputs` | Parquet | run_date |
-| audit | `audit/day_fingerprints`, `audit/dq_rules` | Parquet | - |
-| audit | `audit/run_reports/<run_id>.json` | JSON | résumé lisible d'une exécution |
-| audit | `audit/hive_checks/check_date=` | CSV | contrôles de `05_verify.sh` |
+On les explique en détail dans `docs/02_modele_et_partitionnement.md`, en résumé :
 
-## Résultats en bref (jeu Docker, 90 jours, validés dans le conteneur sur YARN)
+- **Parquet** pour les sorties : en colonnes, bien compressé (294 Mo de CSV deviennent 82 Mo),
+  et sans les problèmes d'ORC avec le Hive du cours qui étaient signalés au TP 06.
+- **Partition par jour** pour les événements, et **un seul fichier par jour** (90 fichiers de
+  0,9 Mo). On n'a pas partitionné par application car ça aurait fait 1 080 petits fichiers de
+  75 Ko. À la place, les lignes sont triées par application dans chaque fichier.
+- **Partition par mois** pour les petites tables d'indicateurs (quelques lignes par jour).
+- **Écrasement dynamique des partitions** : si on relance un jour, seul ce jour est réécrit.
+- **Qualité sur deux niveaux** : 9 règles qui rejettent les lignes inexploitables (envoyées dans
+  `audit/rejects`) et 7 règles qui signalent les lignes douteuses sans les supprimer. Une journée
+  avec plus de 5 % de rejets est mise en quarantaine.
+- **HBase uniquement pour des accès par clé** : 4 tables pensées à partir des questions qu'on lui
+  pose (un incident par son identifiant, le dernier état d'une application, les dernières
+  dégradations, une requête par son `request_id`). Pas de copie complète : 98 429 lignes dans
+  HBase pour 900 000 événements.
 
-- 900 000 événements lus, 0 rejet, 447 123 lignes avec au moins un flag (49,7 %), 0 journée en quarantaine.
-- 294 Mo de CSV deviennent 82 Mo de Parquet, soit **90 fichiers pour 90 partitions** (0,9 Mo par fichier).
-- Seulement 31 journées distinctes : les 59 autres sont des rejeux. Sur 40 incidents détectés, **13 sont uniques** (2 majeurs).
-- Disponibilité prod de 92,0 % contre des objectifs de 99 à 99,5 % : le budget d'erreur est consommé 8 à 16 fois. Le p95 vaut environ 3 fois le SLA sur toutes les applications.
-- 48 déploiements analysés, aucune régression significative (|z| max = 2,92 pour un seuil de 3).
-- HBase contient 98 429 lignes, soit 10,9 pour 100 événements : des agrégats, des incidents et un index, jamais une copie complète.
+## Chemins produits dans HDFS
 
-Les détails et notre interprétation se trouvent dans [docs/05_analyse_resultats.md](docs/05_analyse_resultats.md).
+Tout est sous `/user/<identifiant>/datalake` :
 
-## Présentation et rendu
+| Zone | Chemin | Format |
+|---|---|---|
+| raw | `raw/application_logs/year=/month=/day=` | CSV fournis, jamais modifiés |
+| reference | `reference/<référentiel>/` | CSV fournis |
+| processed | `processed/events/event_date=` | Parquet |
+| processed | `processed/app_hourly_health`, `app_daily_kpi`, `team_daily_kpi`, `incidents` (par `event_month`) | Parquet |
+| processed | `processed/deployment_impact`, `team_delivery_metrics` | Parquet |
+| processed | `processed/serving/hbase/<table>` | TSV pour le chargement HBase |
+| audit | `audit/ingestion/` | manifeste (taille, lignes, md5 de chaque fichier) |
+| audit | `audit/rejects`, `audit/dq_results`, `audit/file_checks`, `audit/day_fingerprints` | Parquet |
+| audit | `audit/runs`, `audit/outputs`, `audit/run_reports/<run_id>.json` | traces de chaque exécution |
+| audit | `audit/hive_checks/` | résultats de `05_verify.sh` |
 
-- Présentation (14 slides) : [`presentation/VIGIE_presentation.pdf`](presentation/VIGIE_presentation.pdf)
-- Déroulé de la démonstration live de 10 minutes : [`docs/06_demo_10min.md`](docs/06_demo_10min.md)
-- Enregistrement Teams de la présentation : joint au rendu Teams
+## Résultats
 
-| Livrable demandé | Où le trouver |
-|---|---|
-| Code : application Spark | `spark/vigie_job.py`, `spark/vigie/` |
-| Code : scripts Hive | `hive/00_database.sql` à `hive/06_views.sql`, `scripts/03_hive.sh` |
-| Code : scripts HBase | `hbase/`, `scripts/04_hbase.sh` |
-| Documentation : architecture, partitionnement, schémas, limites | `docs/01` à `docs/04` |
-| Résultats : chemins HDFS, tables Hive, requêtes, exemples HBase | ce README (Chemins produits), `hive/analyses/`, `hbase/02_demo_queries.rb` |
-| Qualité : règles, rejets, résumé d'exécution | `docs/03_qualite_et_audit.md`, `audit/` dans HDFS, `scripts/demo_sandbox.sh` |
-| Analyse : indicateurs et interprétation | `docs/05_analyse_resultats.md`, `docs/07_execution_docker.md` |
-| Présentation | `presentation/VIGIE_presentation.pdf` |
+Le run complet a tourné dans le conteneur Docker sur YARN, avec exactement les mêmes chiffres
+qu'en développement. Les principaux résultats (détaillés dans `docs/05_analyse_resultats.md`) :
+
+- 900 000 événements lus, 0 rejet, 90 fichiers Parquet ;
+- disponibilité en prod de 92 % alors que les cibles sont de 99 % à 99,5 %, et un p95 qui vaut
+  à peu près 3 fois le SLA pour toutes les applications. Comme c'est pareil partout, on pense que
+  ce sont surtout les seuils des contrats qui sont mal calibrés, pas une application en
+  particulier ;
+- 40 incidents détectés, dont 13 uniques (2 classés majeurs avec les critères du règlement DORA) ;
+- 48 déploiements analysés, aucun ne provoque de dégradation significative.
+
+Les données sont synthétiques, donc beaucoup de chiffres sont très réguliers : on a essayé de ne
+pas surinterpréter les petites différences entre applications.
 
 ## Documentation
 
 1. [Architecture](docs/01_architecture.md)
 2. [Schémas, partitionnement, formats, performance](docs/02_modele_et_partitionnement.md)
-3. [Qualité, rejets, audit, traçabilité](docs/03_qualite_et_audit.md)
+3. [Qualité, rejets, audit](docs/03_qualite_et_audit.md)
 4. [Modèle HBase](docs/04_hbase.md)
-5. [Indicateurs observés et interprétation](docs/05_analyse_resultats.md)
-6. [Déroulé de la démonstration (10 min)](docs/06_demo_10min.md)
+5. [Résultats et interprétation](docs/05_analyse_resultats.md)
+6. [Déroulé de la démonstration](docs/06_demo_10min.md)
 7. [Exécution sous Docker : problèmes rencontrés et résultats](docs/07_execution_docker.md)
 
-## Versions cibles
+## Ce qu'on améliorerait avec plus de temps
 
-Image Docker du cours : Hadoop 3.3.6, Spark 3.5.8, Hive 4.0.1, HBase 2.5.15, Python 3.10.
-Le code n'utilise que la bibliothèque standard Python et PySpark : rien à installer avec pip
-dans le conteneur, et aucune UDF Python (uniquement des fonctions natives Spark).
+- passer en temps réel (Kafka + Spark Structured Streaming) au lieu d'un traitement par lot ;
+- ajouter un index par équipe dans HBase ;
+- avoir une vraie heure de résolution des incidents pour calculer un vrai MTTR (là on utilise la
+  durée de la rafale d'erreurs).
+
+Versions utilisées (image Docker du cours) : Hadoop 3.3.6, Spark 3.5.8, Hive 4.0.1, HBase 2.5.15,
+Python 3.10. Le code n'a besoin que de PySpark, rien à installer en plus dans le conteneur.
