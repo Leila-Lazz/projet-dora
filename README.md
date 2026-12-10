@@ -3,6 +3,8 @@
 EFREI – BDML4 – 2026/2027
 Leila Lazzem et Hadi Hannawi
 
+Dépôt GitHub : https://github.com/Leila-Lazz/projet-dora
+
 ## Le projet en quelques mots
 
 Le but du projet est de reprendre le fil rouge DORA vu en TP et d'en faire une vraie chaîne Big

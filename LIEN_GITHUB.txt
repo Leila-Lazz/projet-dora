@@ -1,0 +1,7 @@
+Projet 08 - Industrialisation du fil rouge DORA
+Leila Lazzem et Hadi Hannawi - EFREI BDML4
+
+Dépôt GitHub du projet :
+https://github.com/Leila-Lazz/projet-dora
+
+Démo enregistrée : demo/VIGIE_demo.mp4
